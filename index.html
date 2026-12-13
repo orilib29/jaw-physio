@@ -1,0 +1,542 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14181f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="לסת">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>פיזיותרפיה ללסת</title>
+<style>
+  :root{
+    --bg:#14181f; --card:#1d232d; --line:#2b3340; --text:#e9edf2; --mute:#8b96a6;
+    --hold:#f0a35e; --rest:#5ec4b6; --done:#7fc97f; --accent:#f0a35e;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--text);
+    font-family:"Segoe UI","Rubik","Heebo",system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+  body{min-height:100vh;min-height:100dvh;display:flex;justify-content:center;
+    padding:max(16px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+  button,input{touch-action:manipulation;-webkit-user-select:none;user-select:none}
+  .app{width:100%;max-width:520px;display:flex;flex-direction:column;gap:14px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  h1{font-size:1.35rem;margin:0;font-weight:700}
+  .vol{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);
+    border-radius:999px;padding:6px 12px}
+  .vol input{width:110px;accent-color:var(--accent)}
+  .vol button{background:none;border:none;color:var(--mute);cursor:pointer;font-size:.8rem;padding:2px 4px}
+  .vol .val{min-width:2.4em;text-align:center;font-variant-numeric:tabular-nums;font-size:.85rem}
+
+  .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .step{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 8px;
+    color:var(--text);cursor:pointer;text-align:center;font:inherit;transition:.15s}
+  .step .n{display:block;font-size:.75rem;color:var(--mute)}
+  .step .t{display:block;font-weight:600;font-size:.95rem;margin-top:2px}
+  .step.active{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+  .step.done .n{color:var(--done)}
+  .step.done .n::after{content:" ✓"}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;
+    display:flex;flex-direction:column;align-items:center;gap:14px}
+  .card h2{margin:0;font-size:1.3rem}
+  .desc{margin:0;color:var(--mute);text-align:center;font-size:.92rem;line-height:1.5}
+
+  .ring{position:relative;width:260px;height:260px}
+  .ring svg{transform:rotate(-90deg)}
+  .ring circle{fill:none;stroke-width:12}
+  .ring .bgc{stroke:var(--line)}
+  .ring .fg{stroke:var(--hold);stroke-linecap:round;transition:stroke-dashoffset .25s linear,stroke .3s}
+  .ring.rest .fg{stroke:var(--rest)}
+  .center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+  .phase{font-size:1.05rem;font-weight:600;text-align:center;padding:0 30px}
+  .time{font-size:3.6rem;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:1px;direction:ltr}
+  .rep{color:var(--mute);font-size:.95rem;min-height:1.2em}
+  .ring.rest .phase{color:var(--rest)}
+  .ring.hold .phase{color:var(--hold)}
+
+  .next{color:var(--mute);font-size:.88rem;min-height:1.2em;text-align:center}
+  .bar{width:100%;height:6px;background:var(--line);border-radius:6px;overflow:hidden}
+  .bar>div{height:100%;width:0;background:var(--accent);transition:width .3s}
+
+  .controls{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;width:100%}
+  .btn{font:inherit;border:none;border-radius:12px;padding:12px 20px;cursor:pointer;font-weight:600;
+    background:var(--line);color:var(--text);min-width:96px}
+  .btn.primary{background:var(--accent);color:#1b1409;flex:1;font-size:1.1rem;padding:14px}
+  .btn:disabled{opacity:.4;cursor:default}
+  .btn.ghost{background:none;border:1px solid var(--line);color:var(--mute)}
+  .newsession{align-self:center}
+  .banner{background:#21301f;border:1px solid #3d5a3a;color:var(--done);border-radius:12px;
+    padding:12px;text-align:center;display:none}
+  .banner.show{display:block}
+
+  /* ---------- Illustration ---------- */
+  .ring{width:230px;height:230px}
+  .ring svg{width:100%;height:100%}
+  .time{font-size:3.2rem}
+  .illus{width:100%;display:flex;flex-direction:column;align-items:center;gap:6px;
+    background:#171c24;border:1px solid var(--line);border-radius:14px;padding:10px 10px 12px;position:relative}
+  .illus svg{width:190px;height:190px;overflow:visible}
+  .howto{font-size:.95rem;text-align:center;line-height:1.45;min-height:2.9em}
+  .mirror{position:absolute;top:8px;left:10px;font-size:.7rem;color:var(--mute)}
+  .skin{fill:#e6b48f}
+  .skin-d{fill:#d49d77}
+  .hair{fill:#3a2a22}
+  .feat{fill:none;stroke:#5a3a2c;stroke-width:2.4;stroke-linecap:round}
+  .jm,#mouth,#towel,#steam,.finger{transition:transform .6s ease,opacity .4s}
+  #mouth{transform-box:fill-box;transform-origin:center top}
+  #towel,#steam,.finger{opacity:0}
+
+  .illus[data-pose=open]  .jm{transform:translateY(16px)}
+  .illus[data-pose=open]  #mouth{transform:translateY(2px) scaleY(6)}
+  .illus[data-pose=left]  .jm{transform:translate(-11px,4px)}
+  .illus[data-pose=left]  #mouth{transform:translate(-5px,1px) scaleY(2.2)}
+  .illus[data-pose=right] .jm{transform:translate(11px,4px)}
+  .illus[data-pose=right] #mouth{transform:translate(5px,1px) scaleY(2.2)}
+  .arrow{opacity:0;transition:opacity .4s}
+  .arrow path{fill:none;stroke:var(--hold);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+  .illus[data-pose=open] #arrowDown,.illus[data-pose=left] #arrowLeft,.illus[data-pose=right] #arrowRight{opacity:1}
+
+  .illus[data-pose=towel] #towel,.illus[data-pose=towel] #steam{opacity:1}
+  #steam path{fill:none;stroke:#cfd8e3;stroke-width:2.5;stroke-linecap:round;opacity:.0;
+    animation:steam 2.4s ease-in infinite}
+  #steam path:nth-child(2){animation-delay:.8s}
+  #steam path:nth-child(3){animation-delay:1.6s}
+  @keyframes steam{0%{transform:translateY(8px);opacity:0}30%{opacity:.8}100%{transform:translateY(-18px);opacity:0}}
+
+  /* profile view (masseter) */
+  .illus .profile{display:none}
+  .illus[data-pose=mr] .profile,.illus[data-pose=ml] .profile{display:block}
+  .illus[data-pose=mr] svg:not(.profile),.illus[data-pose=ml] svg:not(.profile),
+  .illus[data-pose=mr] .mirror,.illus[data-pose=ml] .mirror{display:none}
+  #pf{transform-box:view-box;transform-origin:100px 112px}
+  .illus[data-pose=ml] #pf{transform:scaleX(-1)}
+  .illus[data-pose=ml] .lbl{transform:scaleX(-1);transform-box:fill-box;transform-origin:center}
+  .masseter path{fill:#d9534f;opacity:.55}
+  .masseter .fib{fill:none;stroke:#8f2420;stroke-width:1.5;opacity:.6}
+  .masseter{animation:pulse 1.6s ease-in-out infinite}
+  @keyframes pulse{50%{opacity:.6}}
+  .tip2{transform-box:view-box;transform-origin:116px 140px;animation:circle 1.3s linear infinite}
+  .tip2 circle{transform-box:view-box}
+  @keyframes circle{from{transform:rotate(0) translateX(5px) rotate(0)}to{transform:rotate(360deg) translateX(5px) rotate(-360deg)}}
+  .tipc{fill:#f6d2b5;stroke:#a8775a;stroke-width:2}
+  .lbl{fill:var(--text);font-size:15px;font-weight:700}
+  /* ---------- Phones ---------- */
+  @media (max-width:480px){
+    .app{gap:10px}
+    h1{font-size:1.15rem}
+    .vol{padding:4px 10px}
+    .vol input{width:90px}
+    .card{padding:14px 12px;gap:10px;border-radius:14px}
+    .card h2{font-size:1.15rem}
+    .desc{font-size:.85rem}
+    .illus svg{width:160px;height:160px}
+    .howto{font-size:.9rem}
+    .ring{width:210px;height:210px}
+    .time{font-size:2.9rem}
+    .phase{font-size:.95rem}
+    .step{padding:8px 4px}
+    .step .t{font-size:.85rem}
+    .controls .btn.primary{flex-basis:100%}
+    .controls .btn:not(.primary){flex:1}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>פיזיותרפיה ללסת</h1>
+    <div class="vol">
+      <span>🔊</span>
+      <input type="range" id="vol" min="0" max="100" step="1">
+      <span class="val" id="volVal"></span>
+      <button id="testSound" title="בדיקת צליל">בדיקה</button>
+    </div>
+  </header>
+
+  <nav class="steps" id="steps"></nav>
+
+  <div class="banner" id="banner">🎉 כל הכבוד! הסשן הושלם</div>
+
+  <section class="card">
+    <h2 id="title"></h2>
+    <p class="desc" id="desc"></p>
+    <div class="illus" id="illus" data-pose="neutral">
+      <span class="mirror">תצוגת מראה</span>
+      <svg viewBox="0 0 200 224" aria-hidden="true">
+        <rect class="skin-d" x="78" y="148" width="44" height="50" rx="8"/>
+        <ellipse class="skin-d" cx="40" cy="96" rx="9" ry="15"/>
+        <ellipse class="skin-d" cx="160" cy="96" rx="9" ry="15"/>
+        <g class="jm"><path class="skin" d="M46 110 Q50 170 100 177 Q150 170 154 110 Z"/></g>
+        <ellipse class="skin" cx="100" cy="92" rx="60" ry="68"/>
+        <path class="hair" d="M40 88 Q38 22 100 22 Q162 22 160 88 Q152 50 100 48 Q48 50 40 88 Z"/>
+        <path class="feat" d="M68 76 Q78 71 88 75 M112 75 Q122 71 132 76"/>
+        <circle cx="78" cy="88" r="4" fill="#3a2a22"/><circle cx="122" cy="88" r="4" fill="#3a2a22"/>
+        <path class="feat" d="M100 92 Q96 110 100 114 Q104 116 107 113"/>
+        <g class="jm"><path class="skin" d="M62 140 Q100 150 138 140 Q132 168 100 172 Q68 168 62 140 Z"/></g>
+        <ellipse id="mouth" cx="100" cy="135" rx="12" ry="2" fill="#4a1f1f"/>
+        <path class="feat" d="M87 134 Q100 130 113 134"/>
+        <g class="jm"><path class="feat" d="M89 142 Q100 148 111 142"/></g>
+
+        <g id="towel">
+          <rect x="30" y="102" width="40" height="52" rx="10" fill="#e9844f" transform="rotate(-8 50 128)"/>
+          <rect x="130" y="102" width="40" height="52" rx="10" fill="#e9844f" transform="rotate(8 150 128)"/>
+          <path d="M36 116 L66 112 M37 128 L67 124 M38 140 L68 136 M134 112 L164 116 M133 124 L163 128 M132 136 L162 140"
+                stroke="#f6b183" stroke-width="3" stroke-linecap="round"/>
+        </g>
+        <g id="steam">
+          <path d="M48 96 q-5 -6 0 -12 q5 -6 0 -12"/>
+          <path d="M152 96 q-5 -6 0 -12 q5 -6 0 -12"/>
+          <path d="M58 98 q-5 -6 0 -12 q5 -6 0 -12"/>
+        </g>
+
+        <g class="arrow" id="arrowDown"><path d="M180 108 V146 M171 137 L180 147 L189 137"/></g>
+        <g class="arrow" id="arrowLeft"><path d="M118 212 H82 M91 203 L81 212 L91 221"/></g>
+        <g class="arrow" id="arrowRight"><path d="M82 212 H118 M109 203 L119 212 L109 221"/></g>
+      </svg>
+
+      <!-- Side profile for masseter massage (right side; flipped for left) -->
+      <svg class="profile" viewBox="0 0 200 224" aria-hidden="true">
+        <g id="pf">
+          <path class="skin" d="M78 220 L76 182 Q40 162 38 112 Q36 45 95 32 Q140 26 150 68 L152 88
+                   Q156 100 172 118 Q168 125 156 126 L158 134 Q154 138 152 140 L157 146
+                   Q157 160 150 170 Q140 179 118 177 L121 220 Z"/>
+          <path class="hair" d="M38 112 Q36 45 95 32 Q140 26 150 68 Q128 52 100 58 Q72 66 70 104 Q56 118 38 112 Z"/>
+          <path class="feat" d="M128 81 Q138 77 147 81"/>
+          <path class="feat" d="M133 92 Q139 89 144 92"/>
+          <path class="feat" d="M147 141 L153 140"/>
+          <!-- cheekbone + jaw line -->
+          <path d="M92 100 Q112 96 132 104" fill="none" stroke="#b8845f" stroke-width="2.5" stroke-linecap="round"/>
+          <path d="M150 171 Q120 172 98 164 Q90 150 90 128" fill="none" stroke="#b8845f" stroke-width="2.5" stroke-linecap="round"/>
+          <!-- ear -->
+          <ellipse class="skin-d" cx="78" cy="110" rx="11" ry="18"/>
+          <path class="feat" d="M80 98 Q72 104 76 114 Q80 120 76 124" style="stroke-width:2"/>
+          <!-- masseter -->
+          <g class="masseter">
+            <path d="M98 104 L128 106 Q131 135 125 162 L99 163 Q92 135 98 104 Z"/>
+            <path class="fib" d="M104 110 L100 156 M112 108 L108 160 M120 108 L116 161 M126 112 L123 156"/>
+          </g>
+          <g class="tip2">
+            <circle class="tipc" cx="120" cy="134" r="8"/>
+            <circle class="tipc" cx="112" cy="146" r="8"/>
+          </g>
+          <!-- label -->
+          <path d="M124 150 L160 196" stroke="#e9edf2" stroke-width="1.5" opacity=".7"/>
+          <text class="lbl" x="166" y="210" text-anchor="middle">המסטר</text>
+        </g>
+      </svg>
+      <div class="howto" id="howto"></div>
+    </div>
+    <div class="ring hold" id="ring">
+      <svg width="260" height="260" viewBox="0 0 260 260">
+        <circle class="bgc" cx="130" cy="130" r="118"/>
+        <circle class="fg" id="arc" cx="130" cy="130" r="118"/>
+      </svg>
+      <div class="center">
+        <div class="phase" id="phase"></div>
+        <div class="time" id="time">0:00</div>
+        <div class="rep" id="rep"></div>
+      </div>
+    </div>
+    <div class="next" id="next"></div>
+    <div class="bar"><div id="progress"></div></div>
+    <div class="controls">
+      <button class="btn primary" id="start">הפעל</button>
+      <button class="btn" id="skip" disabled>דלג ⏭</button>
+      <button class="btn ghost" id="reset" disabled>איפוס שלב</button>
+    </div>
+  </section>
+
+  <button class="btn ghost newsession" id="newSession">↺ התחל סשן חדש</button>
+</div>
+
+<script>
+/* ---------- Stage definitions ---------- */
+const MOVES = ['ישר', 'שמאל', 'ימין'];
+const MOVE_POSE = { 'ישר': 'open', 'שמאל': 'left', 'ימין': 'right' };
+const HOWTO = {
+  towel:   'הנח מגבת חמה (לא רותחת) על שני צידי הלסת והרפה את השרירים.',
+  open:    'פתח את הפה <b>ישר למטה</b>, בלי שהלסת תסטה לצדדים, והחזק.',
+  left:    'הזז את הלסת התחתונה <b>שמאלה</b> בפה פתוח מעט, והחזק.',
+  right:   'הזז את הלסת התחתונה <b>ימינה</b> בפה פתוח מעט, והחזק.',
+  neutral: 'הרפה את הלסת, שפתיים סגורות בעדינות.',
+  mr:      'עיסוי מעגלי בשריר המסטר <b>בצד ימין</b>: השריר העבה שבין עצם הלחי לזווית הלסת, מול האוזן. נשוך קלות ותרגיש אותו מתקשה.',
+  ml:      'עיסוי מעגלי בשריר המסטר <b>בצד שמאל</b>: השריר העבה שבין עצם הלחי לזווית הלסת, מול האוזן. נשוך קלות ותרגיש אותו מתקשה.'
+};
+const REPS = 15, HOLD = 20, REST = 10, BETWEEN = 20;
+
+const STAGES = [
+  {
+    name: 'מגבת חמה',
+    desc: 'הנח מגבת חמה על הלסת ל-5 דקות.',
+    build: () => [{ label: 'מגבת חמה', type: 'hold', dur: 300, pose: 'towel' }]
+  },
+  {
+    name: 'תנועות פה',
+    desc: `15 חזרות לכל תנועה: ישר ← שמאל ← ימין.<br>${HOLD} שניות החזקה, ${REST} שניות מנוחה. ${BETWEEN} שניות מנוחה בין תנועות.`,
+    build: () => {
+      const p = [];
+      MOVES.forEach((m, mi) => {
+        for (let r = 1; r <= REPS; r++) {
+          p.push({ label: `${m} — החזקה`, type: 'hold', dur: HOLD, rep: r, move: m, pose: MOVE_POSE[m] });
+          if (r < REPS) p.push({ label: 'מנוחה', type: 'rest', dur: REST, rep: r, move: m, pose: 'neutral', demo: MOVE_POSE[m] });
+        }
+        if (mi < MOVES.length - 1)
+          p.push({ label: `מנוחה לפני ${MOVES[mi + 1]}`, type: 'rest', dur: BETWEEN, move: m, between: true, pose: 'neutral', demo: MOVE_POSE[MOVES[mi + 1]] });
+      });
+      return p;
+    }
+  },
+  {
+    name: 'עיסוי המסטר',
+    desc: 'עיסוי של דקה לכל צד: ימין ואז שמאל.',
+    build: () => [
+      { label: 'עיסוי — צד ימין', type: 'hold', dur: 60, pose: 'mr' },
+      { label: 'עיסוי — צד שמאל', type: 'hold', dur: 60, pose: 'ml' }
+    ]
+  }
+];
+
+/* ---------- Audio ---------- */
+let ctx, master;
+const volEl = document.getElementById('vol'), volVal = document.getElementById('volVal');
+volEl.value = localStorage.getItem('jaw.vol') ?? 70;
+
+function audio() {
+  if (!ctx) {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    master = ctx.createGain();
+    master.connect(ctx.destination);
+    applyVol();
+  }
+  if (ctx.state === 'suspended') ctx.resume();
+  return ctx;
+}
+function applyVol() {
+  volVal.textContent = volEl.value + '%';
+  if (master) master.gain.value = Math.pow(volEl.value / 100, 2);
+}
+volEl.addEventListener('input', () => { localStorage.setItem('jaw.vol', volEl.value); applyVol(); });
+applyVol();
+
+function tone(freq, at, dur, type = 'sine', peak = 0.7) {
+  const c = audio(), t = c.currentTime + at;
+  const o = c.createOscillator(), g = c.createGain();
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(peak, t + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(master);
+  o.start(t); o.stop(t + dur + 0.05);
+}
+const sfx = {
+  tick:  () => tone(660, 0, 0.09, 'sine', 0.4),
+  hold:  () => { tone(880, 0, 0.15); tone(1175, 0.18, 0.25); },
+  rest:  () => { tone(660, 0, 0.2); tone(494, 0.22, 0.35); },
+  ring:  () => {
+    const notes = [784, 988, 1175, 1568, 1175, 1568];
+    for (let k = 0; k < 3; k++)
+      notes.forEach((f, i) => tone(f, k * 1.4 + i * 0.16, 0.3, 'triangle', 0.8));
+  }
+};
+document.getElementById('testSound').onclick = () => sfx.ring();
+
+/* ---------- Screen wake lock ---------- */
+let wakeLock = null;
+async function lockScreen() {
+  try { if ('wakeLock' in navigator && !wakeLock) wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock?.addEventListener('release', () => wakeLock = null); } catch {}
+}
+function unlockScreen() { wakeLock?.release(); wakeLock = null; }
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && state.running && !state.paused) lockScreen();
+});
+
+/* ---------- State ---------- */
+const $ = id => document.getElementById(id);
+const CIRC = 2 * Math.PI * 118;
+$('arc').style.strokeDasharray = CIRC;
+
+const state = {
+  stage: 0, done: [false, false, false],
+  phases: [], pi: 0, endAt: 0, left: 0,
+  running: false, paused: false, finished: false, lastSec: -1
+};
+
+function selectStage(i) {
+  if (state.running && !confirm('הטיימר פועל. לעבור שלב ולעצור אותו?')) return;
+  stop();
+  state.stage = i;
+  state.phases = STAGES[i].build();
+  state.pi = 0; state.finished = false;
+  state.left = state.phases[0].dur * 1000;
+  render();
+}
+
+function start() {
+  audio();
+  if (state.finished) selectStage(state.stage);
+  if (!state.running) {
+    state.running = true; state.paused = false;
+    state.endAt = Date.now() + state.left;
+    playPhaseCue();
+  } else if (state.paused) {
+    state.paused = false;
+    state.endAt = Date.now() + state.left;
+  } else {
+    state.paused = true;
+    state.left = state.endAt - Date.now();
+    unlockScreen();
+  }
+  if (!state.paused) lockScreen();
+  render();
+}
+
+function stop() {
+  state.running = false; state.paused = false;
+  unlockScreen();
+}
+
+function playPhaseCue() {
+  const p = state.phases[state.pi];
+  (p.type === 'rest' ? sfx.rest : sfx.hold)();
+}
+
+function advance() {
+  state.pi++;
+  if (state.pi >= state.phases.length) return finish();
+  state.endAt += state.phases[state.pi].dur * 1000;
+  state.lastSec = -1;
+  playPhaseCue();
+}
+
+function finish() {
+  stop();
+  state.finished = true;
+  state.pi = state.phases.length - 1;
+  state.left = 0;
+  state.done[state.stage] = true;
+  sfx.ring();
+  if (state.done.every(Boolean)) {
+    $('banner').classList.add('show');
+  }
+  render();
+}
+
+function skip() {
+  if (!state.running) return;
+  if (state.paused) { state.paused = false; lockScreen(); }
+  state.endAt = Date.now();
+  tick();
+}
+
+function tick() {
+  if (!state.running || state.paused) return;
+  const now = Date.now();
+  while (state.running && now >= state.endAt) advance();
+  if (!state.running) return;
+  state.left = state.endAt - now;
+  const sec = Math.ceil(state.left / 1000);
+  if (sec !== state.lastSec) {
+    if (sec <= 3 && sec >= 1 && state.phases[state.pi].dur >= 10) sfx.tick();
+    state.lastSec = sec;
+  }
+  render();
+}
+setInterval(tick, 200);
+
+/* ---------- Render ---------- */
+function fmt(ms) {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+
+let lastSteps = '';
+function render() {
+  const st = STAGES[state.stage], p = state.phases[state.pi];
+
+  const stepsHtml = STAGES.map((s, i) =>
+    `<button class="step${i === state.stage ? ' active' : ''}${state.done[i] ? ' done' : ''}" data-i="${i}">
+       <span class="n">שלב ${i + 1}</span><span class="t">${s.name}</span></button>`).join('');
+  if (stepsHtml !== lastSteps) { $('steps').innerHTML = stepsHtml; lastSteps = stepsHtml; }
+
+  $('title').textContent = st.name;
+  $('desc').innerHTML = st.desc;
+  $('ring').className = 'ring ' + (p.type === 'rest' ? 'rest' : 'hold');
+  $('phase').textContent = state.finished ? 'הושלם ✓' : p.label;
+  $('time').textContent = fmt(state.left);
+  $('rep').textContent = p.rep && !p.between
+    ? `${p.move} · חזרה ${p.rep} מתוך ${REPS}` : (p.move && p.between ? `סיימת ${p.move}` : '');
+
+  const frac = state.finished ? 1 : 1 - state.left / (p.dur * 1000);
+  $('arc').style.strokeDashoffset = CIRC * (1 - frac);
+
+  const n = state.phases[state.pi + 1];
+  $('next').textContent = state.finished
+    ? (state.stage < 2 ? `המשך לשלב ${state.stage + 2}: ${STAGES[state.stage + 1].name}` : '')
+    : (n ? `הבא: ${n.label}${n.rep && n.type === 'hold' ? ` (${n.rep}/${REPS})` : ''}` : 'שלב אחרון');
+
+  const total = state.phases.reduce((a, x) => a + x.dur, 0);
+  const elapsed = state.phases.slice(0, state.pi).reduce((a, x) => a + x.dur, 0) + (p.dur - state.left / 1000);
+  $('progress').style.width = (state.finished ? 100 : Math.min(100, elapsed / total * 100)) + '%';
+
+  $('start').textContent = state.finished
+    ? (state.stage < 2 && !state.done[state.stage + 1] ? 'לשלב הבא ▶' : 'הפעל שוב') : !state.running ? 'הפעל' : state.paused ? 'המשך' : 'השהה';
+  $('skip').disabled = !state.running;
+  $('reset').disabled = !state.running && !state.finished && state.pi === 0;
+
+  renderIllus();
+}
+
+/* ---------- Illustration ---------- */
+// Running: hold -> show the position, rest -> relaxed face.
+// Idle/paused: loop a demo (position <-> relaxed) so the movement is clear.
+let demoOn = true;
+setInterval(() => { demoOn = !demoOn; renderIllus(); }, 1600);
+
+function renderIllus() {
+  const p = state.phases[state.pi];
+  let pose = p.pose, text = HOWTO[p.pose];
+  const idle = !state.running || state.paused || state.finished;
+  if (idle) {
+    const target = p.pose === 'neutral' ? p.demo : p.pose;
+    const moving = ['open', 'left', 'right'].includes(target);
+    pose = moving && !demoOn ? 'neutral' : target;
+    text = HOWTO[target];
+  } else if (p.pose === 'neutral' && p.between) {
+    text = HOWTO.neutral + '<br><span style="color:var(--mute)">הבא: ' + HOWTO[p.demo] + '</span>';
+  }
+  const el = $('illus');
+  if (el.dataset.pose !== pose) el.dataset.pose = pose;
+  if ($('howto').innerHTML !== text) $('howto').innerHTML = text;
+}
+
+/* ---------- Events ---------- */
+$('steps').addEventListener('click', e => {
+  const b = e.target.closest('.step');
+  if (b) selectStage(+b.dataset.i);
+});
+$('start').onclick = () => {
+  if (state.finished && state.stage < 2 && !state.done[state.stage + 1]) {
+    selectStage(state.stage + 1);   // finished → move to next stage
+    start();
+  } else start();
+};
+$('skip').onclick = skip;
+$('reset').onclick = () => { state.running = false; selectStage(state.stage); };
+$('newSession').onclick = () => {
+  if (state.running && !confirm('להתחיל סשן חדש? הטיימר הנוכחי ייעצר.')) return;
+  state.running = false;
+  state.done = [false, false, false];
+  $('banner').classList.remove('show');
+  selectStage(0);
+};
+
+selectStage(0);
+</script>
+</body>
+</html>
