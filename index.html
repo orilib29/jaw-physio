@@ -30,6 +30,7 @@
     border-radius:999px;padding:6px 12px}
   .vol input{width:110px;accent-color:var(--accent)}
   .vol button{background:none;border:none;color:var(--mute);cursor:pointer;font-size:.8rem;padding:2px 4px}
+  .vol button.off{text-decoration:line-through;opacity:.5}
   .vol .val{min-width:2.4em;text-align:center;font-variant-numeric:tabular-nums;font-size:.85rem}
 
   .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
@@ -73,6 +74,11 @@
   .banner{background:#21301f;border:1px solid #3d5a3a;color:var(--done);border-radius:12px;
     padding:12px;text-align:center;display:none}
   .banner.show{display:block}
+  .cd{width:100%;display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px;
+    background:#2a2218;border:1px solid var(--accent);border-radius:14px;text-align:center}
+  .cd[hidden]{display:none}
+  .cdn{font-size:2.6rem;font-weight:700;color:var(--accent);line-height:1;font-variant-numeric:tabular-nums}
+  .cd .btn{min-width:140px}
 
   /* ---------- Illustration ---------- */
   .ring{width:230px;height:230px}
@@ -155,6 +161,7 @@
       <input type="range" id="vol" min="0" max="100" step="1">
       <span class="val" id="volVal"></span>
       <button id="testSound" title="בדיקת צליל">בדיקה</button>
+      <button id="voiceBtn" title="הקראה קולית">🗣 קול</button>
     </div>
   </header>
 
@@ -243,6 +250,11 @@
       </div>
     </div>
     <div class="next" id="next"></div>
+    <div class="cd" id="cd" hidden>
+      <div>השלב הבא, <b id="cdName"></b>, מתחיל בעוד</div>
+      <div class="cdn" id="cdNum">5</div>
+      <button class="btn" id="cdCancel">ביטול</button>
+    </div>
     <div class="bar"><div id="progress"></div></div>
     <div class="controls">
       <button class="btn primary" id="start">הפעל</button>
@@ -306,7 +318,37 @@ let ctx, master;
 const volEl = document.getElementById('vol'), volVal = document.getElementById('volVal');
 volEl.value = localStorage.getItem('jaw.vol') ?? 70;
 
+// iPhone: the silent switch mutes Web Audio unless the page is a "media playback"
+// session. Declaring it (Safari 16.4+) and looping a silent <audio> track (older
+// iOS) makes the timer sounds play like a video would, even when muted.
+if (navigator.audioSession) { try { navigator.audioSession.type = 'playback'; } catch {} }
+let keepAlive;
+function silentWavUrl() {
+  const n = 8000, b = new ArrayBuffer(44 + n), v = new DataView(b);
+  const w = (o, str) => [...str].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true);
+  v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+  return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+}
+function unlockMedia() {
+  if (!keepAlive) {
+    keepAlive = new Audio(silentWavUrl());
+    keepAlive.loop = true;
+    keepAlive.setAttribute('playsinline', '');
+  }
+  if (keepAlive.paused) keepAlive.play().catch(() => {});
+}
+
+let speechPrimed = false;
 function audio() {
+  unlockMedia();
+  if (!speechPrimed && 'speechSynthesis' in window) {   // iOS: first utterance must come from a tap
+    speechPrimed = true;
+    const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u);
+  }
   if (!ctx) {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     master = ctx.createGain();
@@ -343,7 +385,41 @@ const sfx = {
       notes.forEach((f, i) => tone(f, k * 1.4 + i * 0.16, 0.3, 'triangle', 0.8));
   }
 };
-document.getElementById('testSound').onclick = () => sfx.ring();
+sfx.move = () => { [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.09, 0.22, 'triangle', 0.7)); };
+sfx.ring2 = () => {               // shorter ringtone when the next stage auto-starts
+  const notes = [784, 988, 1175, 1568, 1175, 1568];
+  for (let k = 0; k < 2; k++) notes.forEach((f, i) => tone(f, k * 1.2 + i * 0.16, 0.3, 'triangle', 0.8));
+};
+
+/* ---------- Spoken cues (device's Hebrew voice; chimes only if none) ---------- */
+let heVoice = null, voiceOn = localStorage.getItem('jaw.voice') !== '0';
+function pickVoice() {
+  const vs = speechSynthesis.getVoices();
+  heVoice = vs.find(v => /^(he|iw)/i.test(v.lang) && /natural|online/i.test(v.name))
+         || vs.find(v => /^(he|iw)/i.test(v.lang)) || null;
+}
+if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+let sayTimer;
+function say(text, delay = 0) {
+  if (!voiceOn || !heVoice || +volEl.value === 0) return;
+  const go = () => {
+    const u = new SpeechSynthesisUtterance(text);
+    u.voice = heVoice; u.lang = heVoice.lang;
+    u.volume = Math.min(1, volEl.value / 100);
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  };
+  clearTimeout(sayTimer);
+  delay ? (sayTimer = setTimeout(go, delay * 1000)) : go();
+}
+function renderVoiceBtn() { $('voiceBtn').classList.toggle('off', !voiceOn); }
+document.getElementById('voiceBtn').onclick = () => {
+  voiceOn = !voiceOn; localStorage.setItem('jaw.voice', voiceOn ? '1' : '0'); renderVoiceBtn();
+  if (voiceOn) { audio(); heVoice ? say('קול פעיל') : alert('לא נמצא קול בעברית במכשיר הזה. יושמעו צלילים בלבד.'); }
+};
+document.getElementById('testSound').onclick = () => { audio(); sfx.ring(); say('בדיקת צליל', 0); };
+// Unlock audio on the very first touch anywhere (required on phones).
+document.addEventListener('pointerdown', () => audio(), { once: true });
 
 /* ---------- Screen wake lock ---------- */
 let wakeLock = null;
@@ -364,12 +440,15 @@ $('arc').style.strokeDasharray = CIRC;
 const state = {
   stage: 0, done: [false, false, false],
   phases: [], pi: 0, endAt: 0, left: 0,
-  running: false, paused: false, finished: false, lastSec: -1
+  running: false, paused: false, finished: false, lastSec: -1,
+  cd: null            // {endAt, next, lastSec} while counting down to the next stage
 };
+const CD_SECONDS = 5;
 
 function selectStage(i) {
   if (state.running && !confirm('הטיימר פועל. לעבור שלב ולעצור אותו?')) return;
   stop();
+  state.cd = null;
   state.stage = i;
   state.phases = STAGES[i].build();
   state.pi = 0; state.finished = false;
@@ -403,7 +482,20 @@ function stop() {
 
 function playPhaseCue() {
   const p = state.phases[state.pi];
-  (p.type === 'rest' ? sfx.rest : sfx.hold)();
+  if (state.stage === 0) { sfx.move(); say('מגבת חמה, חמש דקות', 0.5); return; }
+  if (state.stage === 2) { sfx.move(); say(p.pose === 'mr' ? 'עיסוי, צד ימין' : 'צד שמאל', 0.5); return; }
+  // stage 2 – mouth movements
+  if (p.between) {                       // rest before a new movement
+    sfx.rest(); say(`מנוחה. הבא: ${MOVES[MOVES.indexOf(p.move) + 1]}`, 0.6);
+  } else if (p.type === 'rest') {
+    sfx.rest();
+  } else if (p.rep === 1) {              // first hold of a movement
+    sfx.move(); say(p.move, 0.45);
+  } else if (p.rep === REPS) {
+    sfx.hold(); say('חזרה אחרונה', 0.45);
+  } else {
+    sfx.hold();
+  }
 }
 
 function advance() {
@@ -420,9 +512,17 @@ function finish() {
   state.pi = state.phases.length - 1;
   state.left = 0;
   state.done[state.stage] = true;
-  sfx.ring();
+  const next = state.stage + 1;
+  if (next < STAGES.length && !state.done[next]) {
+    sfx.ring2();
+    state.cd = { endAt: Date.now() + CD_SECONDS * 1000, next, lastSec: CD_SECONDS };
+    lockScreen();
+  } else {
+    sfx.ring();
+  }
   if (state.done.every(Boolean)) {
     $('banner').classList.add('show');
+    say('כל הכבוד, סיימת את הסשן', 3.2);
   }
   render();
 }
@@ -434,7 +534,27 @@ function skip() {
   tick();
 }
 
+function cancelCountdown() {
+  state.cd = null;
+  unlockScreen();
+  render();
+}
+
+function tickCountdown() {
+  const cd = state.cd, left = cd.endAt - Date.now();
+  const sec = Math.ceil(left / 1000);
+  if (left <= 0) {
+    state.cd = null;
+    selectStage(cd.next);
+    start();
+    return;
+  }
+  if (sec !== cd.lastSec) { cd.lastSec = sec; if (sec <= 2) sfx.tick(); }
+  render();
+}
+
 function tick() {
+  if (state.cd) return tickCountdown();
   if (!state.running || state.paused) return;
   const now = Date.now();
   while (state.running && now >= state.endAt) advance();
@@ -476,6 +596,12 @@ function render() {
   $('arc').style.strokeDashoffset = CIRC * (1 - frac);
 
   const n = state.phases[state.pi + 1];
+  $('cd').hidden = !state.cd;
+  if (state.cd) {
+    $('cdName').textContent = STAGES[state.cd.next].name;
+    $('cdNum').textContent = Math.max(1, Math.ceil((state.cd.endAt - Date.now()) / 1000));
+  }
+  $('next').hidden = !!state.cd;
   $('next').textContent = state.finished
     ? (state.stage < 2 ? `המשך לשלב ${state.stage + 2}: ${STAGES[state.stage + 1].name}` : '')
     : (n ? `הבא: ${n.label}${n.rep && n.type === 'hold' ? ` (${n.rep}/${REPS})` : ''}` : 'שלב אחרון');
@@ -484,7 +610,7 @@ function render() {
   const elapsed = state.phases.slice(0, state.pi).reduce((a, x) => a + x.dur, 0) + (p.dur - state.left / 1000);
   $('progress').style.width = (state.finished ? 100 : Math.min(100, elapsed / total * 100)) + '%';
 
-  $('start').textContent = state.finished
+  $('start').textContent = state.cd ? 'התחל עכשיו ▶' : state.finished
     ? (state.stage < 2 && !state.done[state.stage + 1] ? 'לשלב הבא ▶' : 'הפעל שוב') : !state.running ? 'הפעל' : state.paused ? 'המשך' : 'השהה';
   $('skip').disabled = !state.running;
   $('reset').disabled = !state.running && !state.finished && state.pi === 0;
@@ -527,6 +653,7 @@ $('start').onclick = () => {
   } else start();
 };
 $('skip').onclick = skip;
+$('cdCancel').onclick = cancelCountdown;
 $('reset').onclick = () => { state.running = false; selectStage(state.stage); };
 $('newSession').onclick = () => {
   if (state.running && !confirm('להתחיל סשן חדש? הטיימר הנוכחי ייעצר.')) return;
@@ -536,6 +663,7 @@ $('newSession').onclick = () => {
   selectStage(0);
 };
 
+renderVoiceBtn();
 selectStage(0);
 </script>
 </body>
